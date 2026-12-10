@@ -911,6 +911,8 @@ export class Fighter {
     this.damageDealt = 0;
     this.lastDamager = null;
     this.ai = null;
+    this.remote = false;
+    this.netId = id;
     this.jumpCount = 0;
     this.footstepTimer = 0;
     this.setWeapon(weaponIndex);
@@ -1064,6 +1066,10 @@ export class Fighter {
   }
 
   update(dt, game, time) {
+    if (this.remote) {
+      this.model.animate(dt, this, time);
+      return;
+    }
     if (!this.alive) {
       this.model.animate(dt, this, time);
       return;

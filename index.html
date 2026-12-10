@@ -247,7 +247,31 @@
             </button>
             <div class="offline-note">
               <span class="status-pip"></span>
-              로컬 AI 대전 · 실제 온라인 멀티플레이가 아닙니다
+              혼자 두면 AI 31명과 연습 · 아래에서 방을 만들어 친구와 대전
+            </div>
+          </div>
+
+          <div class="room-panel" id="room-panel">
+            <header class="room-head">
+              <span class="room-kicker">MULTIPLAYER ROOM</span>
+              <span class="room-note">WebRTC P2P · 최대 8명</span>
+            </header>
+            <div class="room-controls">
+              <button id="room-create-btn" type="button" class="ghost-btn">방 만들기</button>
+              <input id="room-code-input" class="room-input" maxlength="5" placeholder="JOIN CODE"
+                autocomplete="off" spellcheck="false" aria-label="JOIN CODE" />
+              <button id="room-join-btn" type="button" class="ghost-btn">참가</button>
+            </div>
+            <div id="room-status" class="room-status">방을 만들면 5자리 JOIN CODE가 생성됩니다.</div>
+            <div id="room-code-box" class="room-code-box hidden">
+              <span>ROOM CODE</span>
+              <strong id="room-code-value">—</strong>
+              <button id="room-copy-btn" type="button" class="mini-btn">복사</button>
+            </div>
+            <ul id="room-player-list" class="room-players"></ul>
+            <div id="room-actions" class="room-actions hidden">
+              <button id="room-start-btn" type="button" class="primary-btn" disabled>게임 시작</button>
+              <button id="room-leave-btn" type="button" class="ghost-btn">나가기</button>
             </div>
           </div>
 
@@ -361,6 +385,7 @@
     </noscript>
   </div>
 
+  <script src="./vendor/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {

@@ -11,6 +11,7 @@ import { BotAI } from './ai.js';
 import { UI } from './ui.js';
 
 const PLAYER_START = new THREE.Vector3(0, 0, 13);
+const ROOM_SPAWN_RADIUS = 13;
 const FIREBALL_COLOR = 0xff8a3d;
 const SPIN_COLOR = 0x7be8ff;
 const BLINK_COLOR = 0xc59bff;
@@ -32,6 +33,9 @@ export class Game {
     this.fighters = [];
     this.projectiles = [];
     this.player = null;
+    this.netMode = null;
+    this.netSendTimer = 0;
+    this.killTarget = SETTINGS.killTarget;
 
     this.state = 'menu';
     this.paused = false;
@@ -326,7 +330,7 @@ export class Game {
   // -------------------------------------------------------------------------
   // Match lifecycle
   // -------------------------------------------------------------------------
-  startMatch() {
+  startMatch(options = {}) {
     if (this.state === 'playing' && !this.paused) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 
@@ -338,7 +342,16 @@ export class Game {
     this.scoreboardTimer = 0;
     this.endShown = false;
     this.matchEndReason = '';
-    this.lastStanding = SETTINGS.totalPlayers;
+    this.netMode = options.net ? {
+      net: options.net,
+      selfId: options.selfId ?? 0,
+      isHost: !!options.isHost,
+      code: options.code || '',
+    } : null;
+    this.killTarget = options.killTarget || SETTINGS.killTarget;
+    this.netSendTimer = 0;
+    this.lastStanding = this.netMode ? 2 : SETTINGS.totalPlayers;
+    if (this.ui.killTargetEl) this.ui.killTargetEl.textContent = this.killTarget;
 
     this.ui.hideStart();
     this.ui.hideEnd();
@@ -347,7 +360,7 @@ export class Game {
     this.ui.hideScoreboard();
     this.ui.setCrosshairVisible(true);
 
-    this.buildFighters();
+    this.buildFighters(options.players || null);
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.29;
@@ -356,7 +369,9 @@ export class Game {
     this.cameraFocus.set(this.player.position.x, this.player.position.y + 1.55, this.player.position.z);
     this.snapCamera();
 
-    this.ui.showToast(`작은 전장 · ${SETTINGS.totalPlayers}인 FFA · 선착순 ${SETTINGS.killTarget}킬`, 3200);
+    this.ui.showToast(this.netMode
+      ? `방 ${this.netMode.code} · ${this.fighters.length}인 FFA · 선착순 ${this.killTarget}킬`
+      : `작은 전장 · ${SETTINGS.totalPlayers}인 FFA · 선착순 ${SETTINGS.killTarget}킬`, 3200);
     this.requestPointerLock();
   }
 
@@ -380,9 +395,10 @@ export class Game {
     this.ui.hideRespawn();
   }
 
-  buildFighters() {
+  buildFighters(players = null) {
+    const selfId = this.netMode ? this.netMode.selfId : 0;
     this.player = new Fighter({
-      id: 0,
+      id: selfId,
       name: 'YOU',
       isPlayer: true,
       look: PLAYER_LOOK,
@@ -391,8 +407,28 @@ export class Game {
       arena: this.arena,
       scene: this.scene,
     });
-    this.player.placeAt(PLAYER_START, Math.PI, 2.0);
+    this.player.netId = selfId;
+    if (this.netMode) {
+      const angle = (selfId / 8) * Math.PI * 2;
+      const start = new THREE.Vector3(
+        Math.sin(angle) * ROOM_SPAWN_RADIUS,
+        0,
+        Math.cos(angle) * ROOM_SPAWN_RADIUS
+      );
+      this.player.placeAt(start, Math.atan2(-start.x, -start.z), 2.0);
+    } else {
+      this.player.placeAt(PLAYER_START, Math.PI, 2.0);
+    }
     this.fighters.push(this.player);
+
+    if (this.netMode) {
+      this.buildRemoteFighters(players || [], selfId);
+      this.ui.setAlive(this.fighters.length);
+      this.ui.setHealth(this.player.hp, this.player.maxHp);
+      this.ui.setWeapon(this.player.weaponIndex);
+      this.bindNetMode();
+      return;
+    }
 
     const taken = [this.player.position.clone()];
     for (let i = 0; i < BOT_NAMES.length; i++) {
@@ -431,6 +467,130 @@ export class Game {
     this.ui.setAlive(this.fighters.length);
     this.ui.setHealth(this.player.hp, this.player.maxHp);
     this.ui.setWeapon(this.player.weaponIndex);
+  }
+
+  buildRemoteFighters(players, selfId) {
+    const taken = [this.player.position.clone()];
+    const others = players.filter((p) => p.id !== selfId);
+    others.forEach((entry, index) => {
+      const spawn = this.arena.findSpawn(taken, [this.player.position], 3.0);
+      const fighter = new Fighter({
+        id: entry.id,
+        name: entry.name,
+        isPlayer: false,
+        look: botLook(index % BOT_NAMES.length),
+        weaponIndex: index % WEAPONS.length,
+        variant: index,
+        arena: this.arena,
+        scene: this.scene,
+      });
+      fighter.netId = entry.id;
+      fighter.remote = true;
+      const facing = Math.atan2(-spawn.x, -spawn.z);
+      fighter.placeAt(spawn, facing, 1.2);
+      taken.push(spawn.clone());
+      this.fighters.push(fighter);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Room networking
+  // -------------------------------------------------------------------------
+  bindNetMode() {
+    const mode = this.netMode;
+    const net = mode.net;
+    const active = () => this.netMode === mode;
+    net.on('state', (msg) => { if (active()) this.applyNetState(msg); });
+    net.on('hit', (msg) => { if (active()) this.applyNetHit(msg); });
+    net.on('dead', (msg) => { if (active()) this.applyNetDeath(msg); });
+    net.on('peer-left', () => { if (active()) this.ui.showToast('플레이어가 나갔습니다.', 1600); });
+  }
+
+  findNetFighter(id) {
+    return this.fighters.find((f) => f.netId === id) || null;
+  }
+
+  sendNetState(dt = 0.016, force = false) {
+    if (!this.netMode || !this.player) return;
+    if (!force) {
+      this.netSendTimer -= dt;
+      if (this.netSendTimer > 0) return;
+    }
+    this.netSendTimer = 0.066;
+    const p = this.player;
+    this.netMode.net.send('state', {
+      x: Math.round(p.position.x * 100) / 100,
+      y: Math.round(p.position.y * 100) / 100,
+      z: Math.round(p.position.z * 100) / 100,
+      f: Math.round(p.facing * 1000) / 1000,
+      hp: Math.round(p.hp),
+      w: p.weaponIndex,
+      a: p.alive ? 1 : 0,
+      b: p.blocking ? 1 : 0,
+      k: p.attackKind || '',
+      at: Math.round(p.attackAnim * 100) / 100,
+      sp: Math.round(p.horizontalSpeed * 100) / 100,
+    });
+  }
+
+  applyNetState(msg) {
+    const fighter = this.findNetFighter(msg.from);
+    if (!fighter || !fighter.remote) return;
+    fighter.netState = msg;
+  }
+
+  interpolateRemote(fighter, dt) {
+    const s = fighter.netState;
+    if (!s) return;
+    const k = 1 - Math.exp(-14 * dt);
+    fighter.position.x += (s.x - fighter.position.x) * k;
+    fighter.position.y += (s.y - fighter.position.y) * k;
+    fighter.position.z += (s.z - fighter.position.z) * k;
+    fighter.facing += angleDelta(fighter.facing, s.f) * k;
+    fighter.targetFacing = fighter.facing;
+    fighter.group.rotation.y = fighter.facing;
+    if (fighter.weaponIndex !== s.w) fighter.setWeapon(s.w);
+    fighter.hp = s.hp;
+    fighter.attackKind = s.k || '';
+    fighter.attackAnim = s.at || 0;
+    fighter.horizontalSpeed = s.sp || 0;
+    fighter.blocking = !!s.b;
+    fighter.model.updateHealth(fighter.hp, fighter.maxHp);
+    if (!!s.a !== fighter.alive) {
+      fighter.alive = !!s.a;
+      fighter.model.setDead(!s.a);
+      fighter.model.nameSprite.visible = !!s.a;
+    }
+  }
+
+  applyNetHit(msg) {
+    const target = this.findNetFighter(msg.target);
+    if (!target || !target.alive || this.state !== 'playing') return;
+    const source = this.findNetFighter(msg.from);
+    this.damage(target, msg.dmg, source, { type: msg.kind || 'melee' });
+  }
+
+  applyNetDeath(msg) {
+    const victim = this.findNetFighter(msg.victim);
+    if (!victim || victim.isPlayer) return;
+    const killer = this.findNetFighter(msg.killer);
+    victim.alive = false;
+    victim.hp = 0;
+    victim.model.setDead(true);
+    victim.model.nameSprite.visible = false;
+    victim.model.blockShield.visible = false;
+    this.effects.spawnDeath(
+      new THREE.Vector3(victim.position.x, victim.position.y + 1.1, victim.position.z),
+      victim.look.glow
+    );
+    if (killer && killer !== victim) {
+      killer.kills += 1;
+      if (killer.isPlayer) this.ui.setStats(killer.kills, killer.deaths, killer.score);
+    }
+    this.ui.addKillFeed(killer ? killer.name : '전장', victim.name, !!killer && killer.isPlayer);
+    if (killer && killer.kills >= this.killTarget) {
+      this.endMatch(killer.isPlayer ? 'player-target' : { name: killer.name });
+    }
   }
 
   endMatch(reason) {
@@ -528,6 +688,7 @@ export class Game {
     }
 
     for (const fighter of this.fighters) {
+      if (fighter.remote) this.interpolateRemote(fighter, dt);
       fighter.update(dt, this, this.elapsed);
     }
 
@@ -539,6 +700,7 @@ export class Game {
     this.updateCamera(dt);
     this.updateLOD(dt);
     this.updateUI(dt);
+    this.sendNetState(dt);
   }
 
   updatePlayerIntent() {
@@ -689,6 +851,7 @@ export class Game {
   updateRespawns(dt) {
     for (const f of this.fighters) {
       if (f.alive) continue;
+      if (f.remote) continue;
       f.respawnTimer -= dt;
       if (f.respawnTimer <= 0) {
         this.respawnFighter(f);
@@ -707,6 +870,7 @@ export class Game {
     const spawn = this.arena.findSpawn(taken, threats, 2.4);
     const facing = Math.atan2(-spawn.x, -spawn.z);
     fighter.placeAt(spawn, facing, SETTINGS.respawnInvulnerability);
+    if (fighter.isPlayer && this.netMode) this.sendNetState(0, true);
     if (!fighter.isPlayer) {
       fighter.setWeapon(randInt(0, WEAPONS.length - 1));
       if (fighter.ai) fighter.ai.reset();
@@ -1080,6 +1244,15 @@ export class Game {
     }
 
     damage = Math.max(1, Math.round(damage));
+
+    if (this.netMode && target.remote && source && source.isPlayer) {
+      this.netMode.net.send('hit', {
+        target: target.netId,
+        dmg: damage,
+        kind: options.type || 'melee',
+      });
+    }
+
     target.hp = Math.max(0, target.hp - damage);
     target.model.updateHealth(target.hp, target.maxHp);
 
@@ -1120,12 +1293,23 @@ export class Game {
     }
 
     if (target.hp <= 0) {
-      this.kill(target, source);
+      if (target.remote) {
+        // The owner decides when it dies; keep the puppet standing until then.
+        target.hp = Math.max(1, target.hp);
+      } else {
+        this.kill(target, source);
+      }
     }
     return damage;
   }
 
   kill(target, source) {
+    if (this.netMode && target.isPlayer && target.netId != null) {
+      this.netMode.net.send('dead', {
+        victim: target.netId,
+        killer: source && source.netId != null ? source.netId : -1,
+      });
+    }
     target.die();
     target.respawnTimer = SETTINGS.respawnDelay + rand(0, 0.5);
 

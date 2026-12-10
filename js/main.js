@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Game } from './game.js';
+import { Lobby } from './lobby.js';
 
 function boot() {
   const container = document.getElementById('game-canvas');
@@ -47,21 +48,37 @@ function boot() {
   const pauseRestartBtn = document.getElementById('pause-restart-btn');
   const restartBtn = document.getElementById('restart-btn');
 
+  const lobby = new Lobby();
+  lobby.onStart = ({ net, players, isHost, code, killTarget }) => {
+    game.startMatch({
+      net,
+      players,
+      isHost,
+      code,
+      killTarget,
+      selfId: net.selfId,
+    });
+  };
+
   playBtn.addEventListener('click', () => {
     game.startMatch();
   });
+
+  const restartMatch = () => {
+    if (game.netMode) {
+      window.location.reload();
+      return;
+    }
+    game.restartMatch();
+  };
 
   resumeBtn.addEventListener('click', () => {
     game.resume();
   });
 
-  pauseRestartBtn.addEventListener('click', () => {
-    game.restartMatch();
-  });
+  pauseRestartBtn.addEventListener('click', restartMatch);
 
-  restartBtn.addEventListener('click', () => {
-    game.restartMatch();
-  });
+  restartBtn.addEventListener('click', restartMatch);
 
   let last = performance.now();
   function frame(now) {

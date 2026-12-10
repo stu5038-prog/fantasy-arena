@@ -2537,3 +2537,177 @@ kbd {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ==========================================================================
+   Multiplayer room
+   ========================================================================== */
+.room-panel {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, rgba(10, 14, 21, 0.86), rgba(6, 9, 14, 0.92));
+  display: grid;
+  gap: 10px;
+  max-width: 430px;
+}
+
+.room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-kicker {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  color: var(--gold);
+}
+
+.room-note {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+
+.room-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.room-controls .ghost-btn {
+  padding: 10px 14px;
+  clip-path: none;
+}
+
+.room-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font-family: var(--mono);
+  letter-spacing: 0.32em;
+  text-align: center;
+  font-size: 13px;
+  padding: 0 10px;
+  text-transform: uppercase;
+}
+
+.room-input:focus {
+  outline: none;
+  border-color: var(--gold);
+  background: rgba(230, 192, 114, 0.08);
+}
+
+.room-status {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.room-status.is-error {
+  color: var(--red);
+}
+
+.room-code-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  background: var(--gold-dim);
+}
+
+.room-code-box span {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: var(--muted);
+}
+
+.room-code-box strong {
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: 0.24em;
+  color: var(--gold-bright);
+}
+
+.mini-btn {
+  margin-left: auto;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.room-players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.room-players li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.room-players li i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+
+.room-players li.is-host i {
+  background: var(--gold);
+}
+
+.room-players li.is-you {
+  border-color: var(--line);
+  color: var(--gold-bright);
+}
+
+.room-players li b {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+}
+
+.room-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.room-actions .primary-btn,
+.room-actions .ghost-btn {
+  padding: 12px 18px;
+}
+
+.room-controls button:disabled,
+.room-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}

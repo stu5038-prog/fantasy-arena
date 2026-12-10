@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Fantasy Arena — a browser-based 3D fantasy free-for-all arena with procedural graphics, four weapons and four skills." />
+  <title>Fantasy Arena · 3D Fantasy PvP</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0f17'/%3E%3Cpath d='M32 8l6 18h18l-15 11 6 19-15-11-15 11 6-19L8 26h18z' fill='%23e5bf6a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="game-canvas" aria-hidden="true"></div>
+    <div id="damage-numbers" aria-hidden="true"></div>
+
+    <!-- ================= HUD ================= -->
+    <div id="hud" class="hidden">
+      <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+
+      <header class="hud-top">
+        <div class="match-panel hud-card">
+          <div class="match-panel-head">
+            <span class="hud-kicker">SMALL ARENA</span>
+            <span class="mode-badge">FFA</span>
+          </div>
+          <div id="match-timer" class="match-timer">5:00</div>
+          <div class="match-goal">선착순 <strong>25</strong>킬 · 5분</div>
+        </div>
+
+        <div id="alive-wrap" class="alive-panel">
+          <span class="alive-dot"></span>
+          <span class="alive-label">ALIVE</span>
+          <strong><span id="alive-count">32</span><span class="alive-total">/ <span id="total-players">32</span></span></strong>
+        </div>
+
+        <div class="score-panel">
+          <div class="score-stat score-main">
+            <span>SCORE</span>
+            <strong id="score-value">0</strong>
+          </div>
+          <div class="score-stat">
+            <span>KILLS</span>
+            <strong id="kill-value">0</strong>
+          </div>
+          <div class="score-stat">
+            <span>DEATHS</span>
+            <strong id="death-value">0</strong>
+          </div>
+        </div>
+      </header>
+
+      <div id="kill-feed" class="kill-feed" aria-live="polite"></div>
+
+      <div id="crosshair" class="crosshair" aria-hidden="true">
+        <span class="ch-dot"></span>
+        <span class="ch-tick ch-top"></span>
+        <span class="ch-tick ch-right"></span>
+        <span class="ch-tick ch-bottom"></span>
+        <span class="ch-tick ch-left"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker" aria-hidden="true">
+        <span></span><span></span>
+      </div>
+      <div id="block-indicator" class="block-indicator">방어 중 · GUARD</div>
+
+      <div class="hud-bottom">
+        <section class="health-panel hud-card" id="health-panel">
+          <div class="panel-heading">
+            <span class="player-badge">YOU</span>
+            <span class="heading-label">VITALITY</span>
+            <span class="hp-label">HP</span>
+          </div>
+          <div class="health-readout">
+            <strong id="health-value">100 / 100</strong>
+          </div>
+          <div class="health-track">
+            <div id="health-fill" class="health-fill"></div>
+            <div class="health-ticks"></div>
+          </div>
+          <div class="weapon-panel">
+            <div id="weapon-icon" class="weapon-icon">🗡</div>
+            <div class="weapon-meta">
+              <span id="weapon-type" class="weapon-type">판타지 검</span>
+              <strong id="weapon-name" class="weapon-name">룬 블레이드</strong>
+              <span id="weapon-desc" class="weapon-desc">빠르고 균형 잡힌 참격</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="skill-panel" aria-label="스킬과 무기">
+          <div id="skill-bar" class="skill-bar"></div>
+          <div id="weapon-hotbar" class="weapon-hotbar" aria-label="무기 슬롯"></div>
+          <div class="control-hint">
+            <span><kbd>LMB</kbd> 공격</span>
+            <span><kbd>RMB</kbd> 방어</span>
+            <span><kbd>TAB</kbd> 점수판</span>
+          </div>
+        </section>
+
+        <aside class="objective-panel hud-card">
+          <span class="hud-kicker">MATCH OBJECTIVE</span>
+          <strong class="objective-title">선착순 <em id="kill-target">25</em>킬</strong>
+          <p>작은 성채에서 펼쳐지는<br />32인 자유 교전</p>
+          <div class="objective-tips">
+            <span><kbd>TAB</kbd> 순위표</span>
+            <span><kbd>ESC</kbd> 일시정지</span>
+          </div>
+          <span class="ai-disclaimer"><i></i> LOCAL AI MATCH</span>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ================= KILL FEED placeholder ================= -->
+    <!-- scoreboard -->
+    <section id="scoreboard" class="scoreboard hidden" aria-label="점수판">
+      <div class="scoreboard-panel">
+        <header class="scoreboard-head">
+          <div>
+            <span class="hud-kicker">SMALL ARENA · FREE FOR ALL</span>
+            <h2>전장 순위</h2>
+          </div>
+          <div class="scoreboard-meta">
+            <span>32 PLAYERS</span>
+            <span>5:00</span>
+            <span>TAB HOLD</span>
+          </div>
+        </header>
+        <div class="scoreboard-scroll">
+          <table class="scoreboard-table">
+            <thead>
+              <tr>
+                <th class="col-rank">순위</th>
+                <th class="col-name">전사</th>
+                <th class="col-weapon">무기</th>
+                <th class="col-kills">킬</th>
+                <th class="col-deaths">데스</th>
+                <th class="col-score">점수</th>
+              </tr>
+            </thead>
+            <tbody id="scoreboard-body"></tbody>
+          </table>
+        </div>
+        <footer class="scoreboard-foot">
+          <span class="legend"><i class="legend-dot"></i> 생존</span>
+          <span class="legend"><i class="legend-dot is-dead"></i> 재생성 대기</span>
+          <span>Tab 키를 놓으면 닫힙니다</span>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ================= RESPAWN ================= -->
+    <div id="respawn-screen" class="respawn-screen hidden" aria-live="polite">
+      <div class="respawn-card">
+        <span class="respawn-kicker">YOU HAVE FALLEN</span>
+        <h2>전투 불능</h2>
+        <div class="respawn-count"><span id="respawn-countdown">4</span></div>
+        <p id="respawn-info">전장으로 복귀합니다</p>
+        <span class="respawn-note">잠시 후 자동으로 재생성됩니다</span>
+      </div>
+    </div>
+
+    <div id="game-toast" class="game-toast" role="status" aria-live="polite"></div>
+
+    <!-- ================= PAUSE ================= -->
+    <section id="pause-screen" class="pause-screen hidden" aria-label="일시정지">
+      <div class="pause-card">
+        <span class="overlay-kicker">MATCH PAUSED</span>
+        <h2>일시 정지</h2>
+        <p>마우스 포인터가 해제되었습니다.<br />전투를 계속하려면 아래 버튼을 누르세요.</p>
+        <div class="pause-actions">
+          <button id="resume-btn" type="button" class="primary-btn">계속하기 <span class="btn-arrow">⟶</span></button>
+          <button id="pause-restart-btn" type="button" class="ghost-btn">다시 시작</button>
+        </div>
+        <div class="pause-keys">
+          <span><kbd>TAB</kbd> 점수판</span>
+          <span><kbd>ESC</kbd> 포인터 해제</span>
+          <span><kbd>1</kbd>–<kbd>4</kbd> 무기 교체</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= END ================= -->
+    <section id="end-screen" class="end-screen hidden" aria-label="경기 결과">
+      <div class="end-card">
+        <span class="overlay-kicker" id="end-kicker">MATCH COMPLETE</span>
+        <h2 id="end-title" class="end-title is-defeat">DEFEAT</h2>
+        <p id="end-subtitle" class="end-subtitle">전투가 종료되었습니다.</p>
+
+        <div class="end-stats">
+          <div class="end-stat is-primary">
+            <span>최종 점수</span>
+            <strong id="end-score">0</strong>
+          </div>
+          <div class="end-stat">
+            <span>처치</span>
+            <strong id="end-kills">0</strong>
+          </div>
+          <div class="end-stat">
+            <span>사망</span>
+            <strong id="end-deaths">0</strong>
+          </div>
+          <div class="end-stat">
+            <span>최종 순위</span>
+            <strong><span id="end-rank">1</span><small>위</small></strong>
+          </div>
+        </div>
+
+        <div class="end-board">
+          <header>
+            <span>TOP COMBATANTS</span>
+            <span>FINAL RANKING</span>
+          </header>
+          <ol id="end-ranking" class="end-ranking"></ol>
+        </div>
+
+        <div class="end-actions">
+          <button id="restart-btn" type="button" class="primary-btn">다시 시작 <span class="btn-arrow">⟶</span></button>
+          <span class="ai-disclaimer"><i></i> 로컬 AI 전투 · 실제 온라인 멀티플레이 아님</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= START ================= -->
+    <section id="start-screen" class="start-screen" aria-label="게임 시작">
+      <div class="start-bg"></div>
+      <div class="start-inner">
+        <div class="start-left">
+          <div class="start-ribbon">
+            <span class="ribbon-line"></span>
+            <span>3D FANTASY · FREE FOR ALL · 32 COMBATANTS</span>
+          </div>
+
+          <h1 class="title">
+            <span class="title-line">FANTASY</span>
+            <span class="title-line title-accent">ARENA</span>
+          </h1>
+
+          <p class="lead">
+            작은 성채의 전장, 단 5분의 자유 교전.<br />
+            네 가지 무기와 네 가지 스킬로 <strong>선착순 25킬</strong>을 차지하세요.
+          </p>
+
+          <div class="start-actions">
+            <button id="play-btn" type="button" class="primary-btn play-btn">
+              <span>PLAY</span>
+              <span class="btn-arrow">⟶</span>
+            </button>
+            <div class="offline-note">
+              <span class="status-pip"></span>
+              로컬 AI 대전 · 실제 온라인 멀티플레이가 아닙니다
+            </div>
+          </div>
+
+          <div class="start-note">
+            <span>WASD</span> 이동 <i></i> <span>MOUSE</span> 시점 <i></i> <span>LMB</span> 공격 <i></i> <span>ESC</span> 포인터 해제
+          </div>
+
+          <div class="start-footer">
+            <span>BUILD 01 / SINGLE ARENA</span>
+            <span>THREE.JS · PROCEDURAL FANTASY</span>
+          </div>
+        </div>
+
+        <div class="start-right">
+          <div class="start-facts">
+            <div><strong>32</strong><span>참가 인원</span></div>
+            <div><strong>5<span>MIN</span></strong><span>제한 시간</span></div>
+            <div><strong>25</strong><span>목표 킬</span></div>
+          </div>
+
+          <section class="info-card controls-card">
+            <header class="info-head">
+              <h2>조작법</h2>
+              <span>CONTROLS</span>
+            </header>
+            <div class="controls-grid">
+              <div class="control-row">
+                <span class="control-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+                <span>이동</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>SPACE</kbd></span>
+                <span>점프</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>SHIFT</kbd></span>
+                <span>달리기</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>MOUSE</kbd></span>
+                <span>카메라 회전</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>LMB</kbd></span>
+                <span>기본 공격</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>RMB</kbd></span>
+                <span>방어</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>X</kbd><kbd>Z</kbd><kbd>C</kbd><kbd>V</kbd></span>
+                <span>스킬 1–4</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span>
+                <span>무기 교체</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>TAB</kbd></span>
+                <span>점수판</span>
+              </div>
+              <div class="control-row">
+                <span class="control-keys"><kbd>ESC</kbd></span>
+                <span>포인터 해제</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="info-card arsenal-card">
+            <header class="info-head">
+              <h2>무기고</h2>
+              <span>ARSENAL</span>
+            </header>
+            <div class="arsenal-list">
+              <div class="arsenal-item">
+                <span class="arsenal-icon">🗡</span>
+                <div><strong>판타지 검</strong><span>빠른 참격 · 균형 잡힌 공격</span></div>
+                <kbd>1</kbd>
+              </div>
+              <div class="arsenal-item">
+                <span class="arsenal-icon">⚔</span>
+                <div><strong>대검</strong><span>느린 공격 · 높은 피해와 범위</span></div>
+                <kbd>2</kbd>
+              </div>
+              <div class="arsenal-item">
+                <span class="arsenal-icon">🔮</span>
+                <div><strong>마법 지팡이</strong><span>원거리 투사체 · 일정한 재사용</span></div>
+                <kbd>3</kbd>
+              </div>
+              <div class="arsenal-item">
+                <span class="arsenal-icon">🗡</span>
+                <div><strong>쌍단검</strong><span>매우 빠른 연속 공격</span></div>
+                <kbd>4</kbd>
+              </div>
+            </div>
+            <div class="skill-strip">
+              <span><b>X</b> 돌진</span>
+              <span><b>Z</b> 파이어볼</span>
+              <span><b>C</b> 회전</span>
+              <span><b>V</b> 순간이동</span>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="start-vignette"></div>
+    </section>
+
+    <noscript>
+      <div class="nocript">이 게임을 플레이하려면 JavaScript를 활성화하세요.</div>
+    </noscript>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
